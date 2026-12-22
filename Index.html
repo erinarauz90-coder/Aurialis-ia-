@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aurialis · Asistente Diario</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --alta: #ef4444;
+      --media: #f59e0b;
+      --baja: #10b981;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      padding: 16px;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    header {
+      text-align: center;
+      margin-bottom: 18px;
+    }
+
+    header h1 {
+      font-size: 1.8rem;
+      color: var(--accent);
+      letter-spacing: 0.5px;
+    }
+
+    header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      margin-top: 4px;
+    }
+
+    .card {
+      background: var(--card);
+      border-radius: 14px;
+      padding: 14px;
+      margin-bottom: 14px;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
+    }
+
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: #334155;
+      border-radius: 99px;
+      overflow: hidden;
+      margin-top: 8px;
+    }
+
+    .progress-fill {
+      height: 100%;
+      background: var(--accent);
+      width: 0%;
+      transition: width 0.3s ease;
+    }
+
+    form {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    input, select, button {
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+
+    .row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: #0f172a;
+      font-weight: 700;
+      border: none;
+      cursor: pointer;
+    }
+
+    .bloque-title {
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 1px;
+      color: var(--muted);
+      margin: 12px 0 6px;
+    }
+
+    .tarea {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      background: #0f172a;
+      padding: 10px 12px;
+      border-radius: 10px;
+      margin-bottom: 8px;
+      border-left: 4px solid var(--muted);
+    }
+
+    .tarea.alta { border-left-color: var(--alta); }
+    .tarea.media { border-left-color: var(--media); }
+    .tarea.baja { border-left-color: var(--baja); }
+
+    .tarea.done span.titulo {
+      text-decoration: line-through;
+      color: var(--muted);
+    }
+
+    .tarea-info {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex: 1;
+    }
+
+    .btn-del {
+      background: transparent;
+      border: none;
+      color: #f87171;
+      font-size: 1.1rem;
+      padding: 4px 8px;
+      cursor: pointer;
+    }
+
+    .empty {
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.9rem;
+      padding: 14px 0;
+    }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>Aurialis</h1>
+    <p id="saludo">Organiza tu día con calma y claridad.</p>
+  </header>
+
+  <section class="card">
+    <div style="display:flex; justify-content:space-between; align-items:center;">
+      <label for="fechaFiltro" style="font-size:0.9rem; color:var(--muted);">Agenda del día:</label>
+      <input type="date" id="fechaFiltro" style="padding:6px 8px; font-size:0.85rem;" />
+    </div>
+    <div style="margin-top:10px; font-size:0.85rem;" id="resumenProgreso">0/0 tareas completadas</div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  </section>
+
+  <section class="card">
+    <form id="formTarea">
+      <input type="text" id="titulo" placeholder="¿Qué necesitas hacer?" required />
+      <div class="row">
+        <select id="bloque">
+          <option value="manana">Mañana</option>
+          <option value="tarde">Tarde</option>
+          <option value="noche">Noche</option>
+        </select>
+        <select id="prioridad">
+          <option value="alta">Alta</option>
+          <option value="media" selected>Media</option>
+          <option value="baja">Baja</option>
+        </select>
+      </div>
+      <button type="submit" class="primary">Agregar a Aurialis</button>
+    </form>
+  </section>
+
+  <section class="card" id="listaContenedor"></section>
+
+  <script>
+    const STORAGE_KEY = "aurialis_tareas_v1";
+    const hoyISO = new Date().toISOString().split("T")[0];
+
+    const fechaFiltro = document.getElementById("fechaFiltro");
+    const formTarea = document.getElementById("formTarea");
+    const listaContenedor = document.getElementById("listaContenedor");
+    const resumenProgreso = document.getElementById("resumenProgreso");
+    const progressFill = document.getElementById("progressFill");
+    const saludo = document.getElementById("saludo");
+
+    fechaFiltro.value = hoyISO;
+
+    const hora = new Date().getHours();
+    if (hora < 12) saludo.textContent = "Buenos días. ¿Qué vamos a lograr hoy?";
+    else if (hora < 19) saludo.textContent = "Buenas tardes. Mantén el enfoque.";
+    else saludo.textContent = "Buenas noches. Cierra pendientes o planifica mañana.";
+
+    let tareas = JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]");
+
+    function guardar() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(tareas));
+    }
+
+    function render() {
+      const fecha = fechaFiltro.value;
+      const delDia = tareas.filter(t => t.fecha === fecha);
+
+      const hechas = delDia.filter(t => t.completada).length;
+      resumenProgreso.textContent = `${hechas}/${delDia.length} tareas completadas`;
+      const pct = delDia.length ? Math.round((hechas / delDia.length) * 100) : 0;
+      progressFill.style.width = `${pct}%`;
+
+      if (delDia.length === 0) {
+        listaContenedor.innerHTML = `<div class="empty">Aurialis: No tienes tareas para esta fecha.</div>`;
+        return;
+      }
+
+      const bloques = [
+        { key: "manana", label: "Mañana" },
+        { key: "tarde", label: "Tarde" },
+        { key: "noche", label: "Noche" }
+      ];
+      const ordenPrio = { alta: 0, media: 1, baja: 2 };
+
+      let html = "";
+      bloques.forEach(b => {
+        const items = delDia
+          .filter(t => t.bloque === b.key)
+          .sort((a, z) => (a.completada - z.completada) || (ordenPrio[a.prioridad] - ordenPrio[z.prioridad]));
+
+        if (items.length > 0) {
+          html += `<div class="bloque-title">${b.label}</div>`;
+          items.forEach(t => {
+            html += `
+              <div class="tarea ${t.prioridad} ${t.completada ? "done" : ""}">
+                <label class="tarea-info">
+                  <input type="checkbox" ${t.completada ? "checked" : ""} onchange="toggleTarea(${t.id})" />
+                  <span class="titulo">${t.titulo}</span>
+                </label>
+                <button class="btn-del" onclick="eliminarTarea(${t.id})" aria-label="Eliminar">✕</button>
+              </div>
+            `;
+          });
+        }
+      });
+
+      listaContenedor.innerHTML = html;
+    }
+
+    formTarea.addEventListener("submit", e => {
+      e.preventDefault();
+      const titulo = document.getElementById("titulo").value.trim();
+      if (!titulo) return;
+
+      tareas.push({
+        id: Date.now(),
+        titulo,
+        fecha: fechaFiltro.value,
+        bloque: document.getElementById("bloque").value,
+        prioridad: document.getElementById("prioridad").value,
+        completada: false
+      });
+
+      guardar();
+      formTarea.reset();
+      document.getElementById("prioridad").value = "media";
+      render();
+    });
+
+    fechaFiltro.addEventListener("change", render);
+
+    window.toggleTarea = function(id) {
+      const t = tareas.find(x => x.id === id);
+      if (t) {
+        t.completada = !t.completada;
+        guardar();
+        render();
+      }
+    };
+
+    window.eliminarTarea = function(id) {
+      tareas = tareas.filter(x => x.id !== id);
+      guardar();
+      render();
+    };
+
+    render();
+  </script>
+</body>
+</html>
